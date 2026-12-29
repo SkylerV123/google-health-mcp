@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
+import { localTime } from "../src/core/dates.js";
 import { registerTools } from "../src/core/tools.js";
 
 function loadTools(client) {
@@ -29,7 +30,7 @@ const tenDays = Array.from({ length: 10 }, (_, i) => i + 1);
 
 test("no tool passes off a Google API failure as missing data", async () => {
   const down = async () => { throw new Error("API is down"); };
-  const tools = loadTools({ listPoints: down, dailyRollUp: down, rollUp: down, exportTcx: down, getIdentity: down });
+  const tools = loadTools({ listPoints: down, dailyRollUp: down, rollUp: down, exportTcx: down, listPairedDevices: down, getIdentity: down });
   for (const [name, handler] of Object.entries(tools)) {
     const res = await handler(name === "health_raw_data" ? { data_type: "steps" } : {});
     assert.match(res.content[0].text, /API is down/, `${name} hides the error`);
@@ -73,4 +74,20 @@ test("health_raw_data says so when it did not read everything", async () => {
   const r = await call({ listPoints: async () => points }, "health_raw_data", { data_type: "heart-rate" });
   assert.equal(r.total, undefined);
   assert.match(r.note, /shorter date range/);
+});
+
+test("health_device returns battery and last sync, and leaves out what Google did not send", async () => {
+  const devices = [
+    { name: "users/me/pairedDevices/111", deviceType: "TRACKER", batteryStatus: "Medium", batteryLevel: 48, lastSyncTime: "2026-12-10T08:15:00Z", deviceVersion: "Example Tracker", macAddress: "00:00:00:00:00:00", features: ["STEPS"] },
+    { name: "users/me/pairedDevices/222", deviceType: "SCALE", batteryLevel: 0, deviceVersion: "Example Scale" },
+  ];
+  const r = await call({ listPairedDevices: async () => devices }, "health_device");
+  assert.deepEqual(r.devices, [
+    { device: "Example Tracker", type: "TRACKER", battery_level: 48, battery_status: "Medium", last_sync: localTime("2026-12-10T08:15:00Z") },
+    { device: "Example Scale", type: "SCALE", battery_level: 0 },
+  ]);
+});
+
+test("health_device returns an empty list when nothing is paired", async () => {
+  assert.deepEqual((await call({ listPairedDevices: async () => [] }, "health_device")).devices, []);
 });

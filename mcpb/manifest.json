@@ -105,6 +105,10 @@
       "description": "Mindfulness and meditation sessions logged in the Fitbit / Google Health app (type, duration and, where available, heart rate during the session)."
     },
     {
+      "name": "health_device",
+      "description": "Paired devices (tracker, watch or smart scale): product name, type, battery level and status, and last sync time."
+    },
+    {
       "name": "health_raw_data",
       "description": "Advanced: raw data points of any Google Health data type, for questions the other tools do not cover (e.g."
     },

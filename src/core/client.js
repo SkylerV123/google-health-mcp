@@ -14,6 +14,7 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/googlehealth.irn.readonly",
   "https://www.googleapis.com/auth/googlehealth.mindfulness.readonly",
   "https://www.googleapis.com/auth/googlehealth.location.readonly",
+  "https://www.googleapis.com/auth/googlehealth.settings.readonly",
 ];
 
 export class AuthError extends Error {}
@@ -32,19 +33,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {string} opts.reauthHint  Tells the user how to sign in again.
  */
 export function createClient({ getAccessToken, reauthHint }) {
-  function explain(status, body) {
+  function explain(status, body, noScopeMessage) {
     const err = body?.error || {};
     const reason = err.details?.find((d) => d.reason)?.reason || err.status || "";
     if (reason === "ACCOUNT_NOT_LINKED" || /not linked/i.test(err.message || "")) {
       return "This Google account is not linked to Google Health. Open the Fitbit / Google Health app on your phone and sign in with the same Google account.";
     }
+    if (noScopeMessage && (reason === "MISSING_OAUTH_SCOPE" || reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT")) return noScopeMessage;
     if (reason === "MISSING_OAUTH_SCOPE" || reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || status === 403) {
       return `Missing permission (${reason || status}). ${reauthHint} and tick every permission on the Google consent screen.`;
     }
     return `Google Health API ${status}${reason ? ` ${reason}` : ""}: ${err.message || "unknown error"}`;
   }
 
-  async function request(path, { method = "GET", query, body, text = false } = {}) {
+  async function request(path, { method = "GET", query, body, text = false, noScopeMessage } = {}) {
     const url = new URL(API_BASE + path);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== "") url.searchParams.set(k, v);
 
@@ -72,7 +74,7 @@ export function createClient({ getAccessToken, reauthHint }) {
         continue;
       }
       if (res.status === 401) throw new AuthError(`Google rejected the access token. ${reauthHint}.`);
-      throw new ApiError(explain(res.status, payload), res.status);
+      throw new ApiError(explain(res.status, payload, noScopeMessage), res.status);
     }
     throw new ApiError("Google Health API: too many failed attempts.", 0);
   }
@@ -151,5 +153,20 @@ export function createClient({ getAccessToken, reauthHint }) {
   /** GPS track of one exercise as TCX (Training Center XML). Needs the location scope. */
   const exportTcx = (pointName) => request(`/dataTypes/exercise/dataPoints/${encodeURIComponent(pointName.split("/").pop())}:exportExerciseTcx`, { query: { alt: "media" }, text: true });
 
-  return { request, exportTcx, listPoints, dailyRollUp, rollUp, getIdentity: () => request("/identity") };
+  /** Devices paired with the account (tracker, watch, scale). Needs the settings scope, which older sign-ins do not have. */
+  async function listPairedDevices() {
+    const out = [];
+    let pageToken;
+    do {
+      const data = await request("/pairedDevices", {
+        query: { pageSize: 100, pageToken },
+        noScopeMessage: `Device details need a permission this sign-in does not have yet (Google Health settings, read-only). To add it, sign in again. ${reauthHint} and tick every permission on the Google consent screen. All other Google Health tools keep working without it.`,
+      });
+      out.push(...(data.pairedDevices || []));
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+    return out;
+  }
+
+  return { request, exportTcx, listPairedDevices, listPoints, dailyRollUp, rollUp, getIdentity: () => request("/identity") };
 }

@@ -526,6 +526,22 @@ export function registerTools(server, { client, z, connectionInfo = async () => 
   );
 
   tool(
+    "health_device",
+    "Devices paired with the Fitbit / Google Health account (tracker, watch or smart scale): product name, type, battery level and status (High, Medium, Low, Empty) and last sync time. Use for 'how much battery does my Fitbit have', 'when did it last sync' or to check whether missing data is just not synced yet. Battery is as of the last sync, not live.",
+    {},
+    async () => ({
+      devices: (await client.listPairedDevices()).map((d) => ({
+        device: d.deviceVersion,
+        type: d.deviceType,
+        battery_level: num(d.batteryLevel),
+        battery_status: d.batteryStatus,
+        last_sync: localTime(d.lastSyncTime),
+      })),
+      time_zone: TIME_ZONE,
+    }),
+  );
+
+  tool(
     "health_raw_data",
     "Advanced: raw data points of any Google Health data type, for questions the other tools do not cover (e.g. floors per hour, sedentary periods, swim lengths, SpO2 samples, time in heart-rate zones). Returns cleaned records, newest last.",
     {

@@ -7,7 +7,7 @@ Read-only MCP server for the user's Fitbit / Pixel Watch data via the Google Hea
 This step needs the user in a browser; you cannot do it for them. Point them to [Step 1 of the README](README.md#step-1-google-cloud-needed-for-both). In short:
 
 1. Create a Google Cloud project and enable the Google Health API (`health.googleapis.com`).
-2. Configure the OAuth consent screen (External), add their Gmail as a test user and add the eight `googlehealth.*.readonly` scopes.
+2. Configure the OAuth consent screen (External), add their Gmail as a test user and add the nine `googlehealth.*.readonly` scopes.
 3. Create an OAuth client of type **Web application** with the redirect URI `http://localhost:8765/oauth/callback`, and download its JSON file.
 
 Ask the user for the path of the downloaded JSON file (usually `~/Downloads/client_secret_….json`).

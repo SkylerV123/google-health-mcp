@@ -20,11 +20,12 @@ import { refreshGoogleToken } from "./google.js";
 const VERSION = "1.5.0"; // x-release-please-version
 const REAUTH_HINT = "Reconnect the Google Health connector in Claude (Settings → Connectors → Google Health → Disconnect, then Connect)";
 
-// Google access tokens cached per user for the life of this isolate (never persisted).
+// Google access tokens cached per sign-in for the life of this isolate (never persisted).
 const tokenCache = new Map();
 
 async function googleAccessToken(props, forceRefresh) {
-  const key = props.userId;
+  // Keyed by refresh token, so signing in again to add a permission takes effect at once.
+  const key = props.refreshToken;
   const hit = tokenCache.get(key);
   if (hit && !forceRefresh && hit.expiresAt - Date.now() > 120_000) return hit.accessToken;
   const fresh = await refreshGoogleToken(workerEnv, props.refreshToken, REAUTH_HINT);

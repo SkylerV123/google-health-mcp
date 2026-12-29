@@ -17,7 +17,7 @@ An unofficial, self-hosted [MCP](https://modelcontextprotocol.io) server that gi
 - 🚀 **One-click deploy.** Your own instance on Cloudflare Workers, free tier, no server to maintain. Or install it in Claude Desktop with one click.
 - 🔒 **Private by design.** Read-only scopes, no health data stored, sign-in token encrypted, only your Google account allowed in.
 - 🔄 **Built on the new Google Health API.** The legacy Fitbit Web API was switched off in November 2026; this uses its successor.
-- 🧠 **Answers, not raw dumps.** 20 tools covering sleep, HRV, heart rate, SpO₂, temperature, body, nutrition, ECG, GPS routes and more, returning compact summaries (sleep stages, HRV baselines, zones), so Claude stays fast and accurate.
+- 🧠 **Answers, not raw dumps.** 21 tools covering sleep, HRV, heart rate, SpO₂, temperature, body, nutrition, ECG, GPS routes and more, returning compact summaries (sleep stages, HRV baselines, zones), so Claude stays fast and accurate.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/stasnowaczyk/google-health-mcp)
 
@@ -101,6 +101,7 @@ sequenceDiagram
 | `health_blood_glucose` | Blood glucose readings (mg/dL and mmol/L) with meal timing |
 | `health_heart_rhythm` | ECG results and irregular rhythm notifications (device-reported, not a diagnosis) |
 | `health_mindfulness` | Mindfulness and meditation sessions |
+| `health_device` | Paired devices: product name, type, battery level and status, last sync time |
 | `health_raw_data` | Advanced: raw records of any of 36 Google Health data types, for anything the tools above do not cover |
 | `health_connection_status` | Connection check |
 
@@ -133,7 +134,7 @@ The legacy Fitbit Web API was shut down in 2026; this server uses the [Google He
 4. **Consent screen:** <https://console.cloud.google.com/auth/overview> → *Get started*. App name `Health MCP for Google Health` (Google does not allow app names that start with its product names), your email, audience **External**.
 5. **Test user:** <https://console.cloud.google.com/auth/audience> → *Test users* → add your Gmail.
 6. **Scopes:** <https://console.cloud.google.com/auth/scopes> → *Add or remove scopes* → filter "Google Health API" → tick
-   all eight read-only scopes: `googlehealth.sleep.readonly`, `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly`, `googlehealth.nutrition.readonly`, `googlehealth.ecg.readonly`, `googlehealth.irn.readonly`, `googlehealth.mindfulness.readonly`, `googlehealth.location.readonly` → *Update* → *Save*.
+   all nine read-only scopes: `googlehealth.sleep.readonly`, `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly`, `googlehealth.nutrition.readonly`, `googlehealth.ecg.readonly`, `googlehealth.irn.readonly`, `googlehealth.mindfulness.readonly`, `googlehealth.location.readonly`, `googlehealth.settings.readonly` → *Update* → *Save*.
 7. **OAuth client:** <https://console.cloud.google.com/auth/clients/create> → type **Web application** → under *Authorized redirect URIs* add:
    - local: `http://localhost:8765/oauth/callback`
    - remote: `https://<your-worker>.workers.dev/callback` (add it after Step 2A, when you know the URL)
@@ -188,6 +189,7 @@ Run the same command with `status` to check the connection, `setup` to sign in a
 | `redirect_uri_mismatch` | The redirect URI in Google Cloud must match exactly (Step 1.7). A newly added URI can take 5+ minutes to start working: wait and retry. |
 | Deploy fails: no `workers.dev` subdomain | New Cloudflare accounts have none yet. In the dashboard, *Workers & Pages → Create → Start with Hello World → Deploy* once (this assigns one), then delete that worker and deploy again. |
 | Google says "Your app requires verification" after publishing | Expected for health scopes. Do **not** submit for review and do **not** upload a logo (that forces verification). Personal use works as is. |
+| `health_device` asks you to sign in again | You connected before this tool existed. Add the `googlehealth.settings.readonly` scope in Google Cloud (Step 1.6), then remote: disconnect and reconnect the connector; local: run `setup` again. Everything else works without it. |
 | Missing today's data | Sync your device in the phone app. |
 | "Access denied" (remote) | Your Gmail is not in `ALLOWED_EMAILS`. |
 

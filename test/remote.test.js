@@ -27,7 +27,13 @@ async function fakeGoogle(url, init) {
     return json({ access_token: "fake-access", refresh_token: "fake-refresh", expires_in: 3600, scope: SCOPES.join(" "), ...google.token });
   }
   if (hostname === "openidconnect.googleapis.com") return json({ sub: "user-1", email: google.email });
-  if (hostname === "health.googleapis.com") return json({});
+  if (hostname === "health.googleapis.com") {
+    const token = request.headers.get("authorization");
+    if (request.url.includes("/pairedDevices") && !google.settingsTokens.includes(token)) {
+      return json({ error: { status: "PERMISSION_DENIED", details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }] } }, 403);
+    }
+    return json(request.url.includes("/pairedDevices") ? { pairedDevices: [{ deviceVersion: "Example Tracker", batteryLevel: 48 }] } : {});
+  }
   return json({ error: `unexpected request to ${hostname}` }, 500);
 }
 
@@ -58,7 +64,7 @@ after(async () => {
 });
 
 beforeEach(() => {
-  google = { email: "me@example.com", token: {}, calls: [], tokenRequests: [] };
+  google = { email: "me@example.com", token: {}, calls: [], tokenRequests: [], settingsTokens: [] };
 });
 
 const request = (path, init = {}) => server.fetch(path, { redirect: "manual", ...init });
@@ -206,4 +212,42 @@ test("sign-in stops when Google reports an error or gives no refresh token", asy
   const incomplete = await callback(await consent());
   assert.equal(incomplete.status, 400);
   assert.match(await incomplete.text(), /refresh token/);
+});
+
+/** Finishes a sign-in and returns the access token the client gets. */
+async function connect() {
+  const signIn = await consent();
+  const done = await callback(signIn);
+  assert.equal(done.status, 302);
+  const res = await request("/token", {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: new URL(done.headers.get("location")).searchParams.get("code"),
+      client_id: signIn.client_id,
+      redirect_uri: CLIENT_CALLBACK,
+      code_verifier: signIn.verifier,
+      resource: `${origin}/mcp`,
+    }),
+  });
+  assert.equal(res.status, 200);
+  return (await res.json()).access_token;
+}
+
+test("a sign-in without the settings scope works, and signing in again enables health_device at once", async () => {
+  const settings = "https://www.googleapis.com/auth/googlehealth.settings.readonly";
+  const callTool = async (token, name) => (await mcp(token, "tools/call", { name, arguments: {} })).result;
+
+  google.token = { access_token: "old-access", refresh_token: "old-refresh", scope: SCOPES.filter((s) => s !== settings).join(" ") };
+  const before = await connect();
+  assert.ok(!(await callTool(before, "health_sleep")).isError);
+  const refusal = await callTool(before, "health_device");
+  assert.equal(refusal.isError, true);
+  assert.match(refusal.content[0].text, /sign in again/);
+
+  google.token = { access_token: "new-access", refresh_token: "new-refresh" };
+  google.settingsTokens = ["Bearer new-access"];
+  const result = await callTool(await connect(), "health_device");
+  assert.ok(!result.isError, JSON.stringify(result));
+  assert.equal(JSON.parse(result.content[0].text).devices[0].battery_level, 48);
 });
